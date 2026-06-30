@@ -1,5 +1,5 @@
 # frp bypass app
-A Simple FRP bypass tool. It helps easily open Developer O'tions and Settings.
+A Simple FRP bypass tool. It helps easily open Developer Options and Settings.
 
 ```
 Disclaimer: This tool is to be used for bypassing frp on personal devices. Please don't use for illegal uses. I will not be liable for any misuse of this tool.
