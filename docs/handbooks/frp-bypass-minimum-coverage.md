@@ -108,6 +108,69 @@ quarantined`**. The book v1.2's QA-M15 single accumulating file
 No runs exist yet; the first run (laptop gate / ADB smoke gate) must
 land in the D15 shape.
 
+## 5. Crash diagnostics — Android Offline Crash Diagnostics, ANR Triage & NDK Symbolication
+
+Added 8 Dec 2026: this set landed on Drive 8 Dec ~16:23 CST (11 new
+sets that day; this is the only one that fits this repo). Source:
+`00_Android_Offline_Crash_Diagnostics_ANR_NDK_Complete_10_Pack_Masterbook.pdf`,
+md5 `f0dc02775a67c50cefffa60ced0a872e`, from the Drive set "Android
+Offline Crash Diagnostics, ANR Triage & NDK Symbolication (10-Pack
+Masterbook)". Packs used below were downloaded and hash-verified
+against Drive. Only the crash-diagnostics/ANR half applies — the NDK
+symbolication half does not (no native code in this app).
+
+The app's crash path, verified on master: `App` calls
+`CrashHandler.init`, which sets the default uncaught-exception
+handler. On a crash it writes the full log (device/app info + full
+stack trace, no size cap) to `getExternalFilesDir(null)/crash/
+crash_<time>.txt`, starts `CrashActiviy` with the log as an extra, and
+kills the process. `CrashActiviy` shows the log and copies the full
+log to the clipboard from its menu.
+
+Verified deltas against the packs:
+
+- **Pack 6 (Crash-Safe UncaughtExceptionHandler, md5
+  `4bc8cfc24586d889743caffc34ca6cd4`) — always chain to the default
+  handler.** The app does **not** chain on its success path: it starts
+  its own crash activity and kills the process. It chains only if its
+  own handling throws or the activity fails to start. Pack 6 warns
+  that omitting the chain hangs the process as an ANR; this app avoids
+  the hang by killing the process explicitly — but the OS default path
+  never runs, so the crash is recorded only in the app's own file.
+  Recorded as a design tension, not a blind fix: changing it removes
+  the crash screen. Glenn's call.
+- **Pack 6 — write <16 KB plain text to `filesDir/crashes/`,
+  synchronously.** The app writes synchronously (good) but unbounded
+  and to the external files dir, not `filesDir`. Two deltas: location
+  and no size cap. A large allocation-prone write during OOM is
+  exactly what Pack 6 warns against. Concrete fix (laptop gate): cap
+  the written record and prefer `filesDir`.
+- **Pack 7 (Privacy-Safe Redacted Diagnostic ZIP, md5
+  `f14845214b1533f9af9120a11766298c`) — redact before export, export
+  only on user tap.** The crash screen's copy-to-clipboard exports the
+  FULL unredacted log. The tap part is satisfied (menu item); the
+  redaction part is not. Concrete fix: scrub before copy, or replace
+  copy with a redacted export (app version, API level, exit reasons,
+  redacted logs; no tokens, serials, or file contents).
+- **Pack 1 (ApplicationExitInfo API 30+, md5
+  `1d9016d1982c463b0b9112ac86b7b377`) — future enhancement.** On next
+  launch, read the OS-recorded exit reasons
+  (`REASON_CRASH` / `REASON_ANR` / `REASON_LOW_MEMORY`) plus a trace
+  snippet via `getHistoricalProcessExitReasons`. Needs an API 30+
+  runtime guard; becomes natural with the modernization (targetSdk 34).
+  Not a current gap.
+- **Pack 8 (ADB Forensics, md5
+  `bde15e771f495f74f205ff19cf020e44`) — device gate.** `adb shell
+  dumpsys activity exit-info com.bypass.frp` right after an unexplained
+  close; `adb shell dumpsys meminfo com.bypass.frp` for heap RSS. This
+  is the crash half of the Moto G device gate.
+
+N/A: Pack 04 NDK tombstones (no native code), Pack 09 release symbol
+archival CI (no CI exists), Pack 10 gallery. Adjacent by name only:
+Pack 02 ANR traces (the app does no main-thread work — low ANR risk),
+Pack 03 R8 mapping archival (ties to the §1 R8 note), Pack 05
+StrictMode debug guards.
+
 ## Sources
 
 | Drive set | PDF used | md5 |
@@ -116,9 +179,18 @@ land in the D15 shape.
 | Google Play Billing & Store Release Engineering (10-Pack Masterbook) | 00 - Google Play Billing & Store Release Engineering Complete 10-Pack Masterbook v1.1 (15 Pages).pdf | `d34794bd22b5b9a924aee0bee58b8e4a` |
 | Testing & QA Master Cheat Sheets (4-Pack) | 00_Testing_QA_Master_Complete_10_Pack_Masterbook_v1.2.pdf | `67d5233d15131df1e54061de19281eea` |
 | Git & GitHub Actions CI-CD Cheat Sheets (4-Pack) | 00 - Master Git & GitHub Actions CI-CD Handbook (10-Pack Complete Edition v1.1).pdf | `9c15679d3dc4001dbda83037da31b947` |
+| Android Offline Crash Diagnostics, ANR Triage & NDK Symbolication (10-Pack Masterbook) | 00_Android_Offline_Crash_Diagnostics_ANR_NDK_Complete_10_Pack_Masterbook.pdf | `f0dc02775a67c50cefffa60ced0a872e` |
+| Android Offline Crash Diagnostics, ANR Triage & NDK Symbolication (10-Pack Masterbook) | 01_ApplicationExitInfo_API30_OOM_ANR.pdf | `1d9016d1982c463b0b9112ac86b7b377` |
+| Android Offline Crash Diagnostics, ANR Triage & NDK Symbolication (10-Pack Masterbook) | 06_Crash_Safe_UncaughtExceptionHandler.pdf | `4bc8cfc24586d889743caffc34ca6cd4` |
+| Android Offline Crash Diagnostics, ANR Triage & NDK Symbolication (10-Pack Masterbook) | 07_Privacy_Safe_Redacted_Diagnostic_ZIP.pdf | `f14845214b1533f9af9120a11766298c` |
+| Android Offline Crash Diagnostics, ANR Triage & NDK Symbolication (10-Pack Masterbook) | 08_ADB_Forensics_meminfo_exit_info.pdf | `bde15e771f495f74f205ff19cf020e44` |
 
 No other Drive set belongs here. Jetpack Compose (no Compose), Kotlin &
 Android (Java only, zero Kotlin), Android Gradle KTS/NDK/16 KB (Groovy
 build, no NDK, no native libs), Flutter Play Billing, Media/FFmpeg,
-SQL/SQLite, Geo/MapLibre, Godot, and all Firebase/WSL2/Call-Dad sets
-were checked and do not fit this stack.
+SQL/SQLite, Geo/MapLibre, Godot, Firebase/WSL2/Call-Dad sets, and the
+other 10 sets from the 8 Dec Drive drop (Accessibility — the two
+buttons carry their own `android:text`, so TalkBack already labels
+them; Oboe audio, KMP, ML Kit/CameraX, Game Audio, Music Theory,
+Voiceover, Three.js, WELSA/BTFA) were checked and do not fit this
+stack.
